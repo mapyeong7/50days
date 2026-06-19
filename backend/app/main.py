@@ -9,7 +9,7 @@ from app.services.kospi_service import (
 )
 
 
-app = FastAPI(title="KOSPI MA50 Deviation API")
+app = FastAPI(title="Market Dashboard API")
 
 app.add_middleware(
     CORSMiddleware,

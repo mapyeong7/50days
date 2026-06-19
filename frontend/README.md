@@ -1,4 +1,8 @@
-# KOSPI 50일 이격도 프론트엔드
+# Market Dashboard Frontend
+
+React/Vite frontend for the market dashboard. The current primary menu is
+KOSPI 50일 이격도, with additional dashboard menu slots prepared for future
+market indicators.
 
 React, Vite, TypeScript, Tailwind CSS, Recharts로 만든 대시보드입니다.
 

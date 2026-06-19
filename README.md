@@ -1,6 +1,23 @@
-# KOSPI 50일 이격도 웹앱
+# Market Dashboard
 
-KOSPI 지수가 50일 이동평균선 대비 얼마나 위 또는 아래에 있는지 보여주는 투자 참고용 웹앱입니다.
+시장 지표를 하나의 대표 대시보드에서 확인하는 투자 참고용 웹앱입니다.
+현재 구현된 첫 번째 기능은 KOSPI 50일 이격도 메뉴입니다.
+
+## 현재 기능
+
+- 대표 대시보드 홈
+- KOSPI 50일 이격도 요약
+- KOSPI와 50일 이동평균 차트
+- 50일 이격도 구간별 색상 차트
+- 최근 기록과 이격도 해석 카드
+
+## 예정 메뉴
+
+- 공포탐욕 지표
+- 환율·금리 등 매크로 지표
+- 업종 흐름
+- 조건 알림
+- 데이터 로그
 
 ## 계산식
 
@@ -13,7 +30,7 @@ KOSPI 지수가 50일 이동평균선 대비 얼마나 위 또는 아래에 있�
 
 - Frontend: React, Vite, TypeScript, Tailwind CSS, Recharts
 - Backend: Python, FastAPI, pykrx `1.2.8`, pandas, uvicorn
-- Data: `pykrx.stock.get_index_ohlcv_by_date`, KOSPI index code `1001`
+- Data: `pykrx.stock.get_index_ohlcv_by_date`, KOSPI index code `1001`, SQLite cache
 
 ## 백엔드 실행
 
@@ -67,6 +84,13 @@ KRX_ID=your_krx_id
 KRX_PW=your_krx_password
 ```
 
+SQLite 저장 위치는 기본적으로 `backend/data/kospi.sqlite3`입니다. 필요하면
+`backend/.env`에서 변경할 수 있습니다.
+
+```text
+KOSPI_DB_PATH=/absolute/path/to/kospi.sqlite3
+```
+
 ## API
 
 ### `GET /health`
@@ -113,11 +137,10 @@ KOSPI 50일 이격도 히스토리를 반환합니다.
 
 | 50일 이격도 | 상태 | 해석 |
 | --- | --- | --- |
-| 95% 미만 | 침체 | 50일선 대비 크게 아래에 있음. 단기 과매도 가능성 |
-| 95% 이상 ~ 105% 미만 | 정상 | 50일선 부근. 중립 구간 |
-| 105% 이상 ~ 115% 미만 | 강세 | 50일선 위에서 상승 추세 유지 |
-| 115% 이상 ~ 125% 미만 | 과열 주의 | 단기 상승 부담 증가 |
-| 125% 이상 | 과열 | 단기 조정 가능성 확대 |
+| 105% 이하 | 과열해소 | 50일선 대비 과열 부담이 낮아진 구간 |
+| 105% 초과 ~ 120% 미만 | 정상 | 상승 부담이 크지 않은 관찰 구간 |
+| 120% 이상 ~ 130% 미만 | 과열 경계 (관심) | 단기 상승 부담이 커지는 관심 구간 |
+| 130% 이상 | 과열 | 단기 조정 가능성 확대 |
 
 ## 주의사항
 

@@ -3,6 +3,10 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .cache/
+backend/data/
+*.db
+*.sqlite
+*.sqlite3
 .pnpm-store/
 *.tsbuildinfo
 

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from dotenv import load_dotenv
 
+from app.services.kospi_repository import load_fresh_history, save_history
 from app.utils.market_status import get_market_status
 
 
@@ -28,18 +29,23 @@ class KospiDataError(RuntimeError):
 
 def get_kospi_history(force_refresh: bool = False) -> list[dict[str, Any]]:
     today = _today_kst().strftime("%Y-%m-%d")
+    _load_backend_env()
 
     if not force_refresh:
         with _cache_lock:
             if _cache["date"] == today and _cache["data"] is not None:
                 return _copy_records(_cache["data"])
 
+        stored = load_fresh_history(today)
+        if stored is not None:
+            _set_memory_cache(today, stored)
+            return _copy_records(stored)
+
     raw = _fetch_raw_kospi()
     data = _build_history(raw)
+    save_history(today, data)
 
-    with _cache_lock:
-        _cache["date"] = today
-        _cache["data"] = data
+    _set_memory_cache(today, data)
 
     return _copy_records(data)
 
@@ -70,7 +76,7 @@ def _fetch_raw_kospi() -> pd.DataFrame:
 
 
 def _load_pykrx_stock():
-    load_dotenv(BACKEND_DIR / ".env", override=True)
+    _load_backend_env()
     _remove_placeholder_krx_credentials()
 
     cache_dir = BACKEND_DIR / ".cache" / "matplotlib"
@@ -80,6 +86,10 @@ def _load_pykrx_stock():
     from pykrx import stock
 
     return stock
+
+
+def _load_backend_env() -> None:
+    load_dotenv(BACKEND_DIR / ".env", override=True)
 
 
 def _remove_placeholder_krx_credentials() -> None:
@@ -147,3 +157,9 @@ def _build_history(df: pd.DataFrame) -> list[dict[str, Any]]:
 
 def _copy_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [record.copy() for record in records]
+
+
+def _set_memory_cache(cache_date: str, data: list[dict[str, Any]]) -> None:
+    with _cache_lock:
+        _cache["date"] = cache_date
+        _cache["data"] = _copy_records(data)

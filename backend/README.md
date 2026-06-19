@@ -1,6 +1,8 @@
-# KOSPI MA50 Deviation API
+# Market Dashboard API
 
-FastAPI backend that fetches KOSPI index data from `pykrx`, calculates the 50-day moving average, and returns MA50 deviation data as JSON.
+FastAPI backend for market dashboard data. The first implemented API fetches
+KOSPI index data from `pykrx`, calculates the 50-day moving average, and returns
+MA50 deviation data as JSON.
 
 ## Run
 
@@ -28,7 +30,15 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 - `GET /api/kospi/latest`
 - `GET /api/kospi/history`
 
-The KOSPI index code is `1001`. Data is cached in memory by local Korea date.
+The KOSPI index code is `1001`. Data is cached in memory for the current process
+and persisted to SQLite by local Korea date. The default database path is
+`backend/data/kospi.sqlite3`.
+
+To override the database location, add this to `backend/.env`:
+
+```text
+KOSPI_DB_PATH=/absolute/path/to/kospi.sqlite3
+```
 
 ## Optional KRX Credentials
 

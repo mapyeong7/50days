@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CartesianGrid,
+  Customized,
   Label,
   Line,
   LineChart,
@@ -12,90 +13,205 @@ import {
 } from "recharts";
 
 import type { KospiData } from "../types/kospi";
+import { chartRanges, getRangeData, type RangeKey } from "../utils/chartRanges";
+import { useChartViewport } from "../hooks/useChartViewport";
 
 type Props = {
   data: KospiData[];
 };
-
-type RangeKey = "1W" | "1M" | "1Y" | "5Y" | "10Y";
-
-const ranges: Array<{ key: RangeKey; label: string; days: number }> = [
-  { key: "1W", label: "1주", days: 7 },
-  { key: "1M", label: "1달", days: 31 },
-  { key: "1Y", label: "1년", days: 365 },
-  { key: "5Y", label: "5년", days: 365 * 5 },
-  { key: "10Y", label: "10년", days: 365 * 10 },
-];
 
 const numberFormatter = new Intl.NumberFormat("ko-KR", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
+const deviationLineColors = {
+  cool: "#3b82f6",
+  normal: "#22c55e",
+  warning: "#f59e0b",
+  hot: "#ef4444",
+};
+
 function formatTick(date: string) {
   return date.slice(5).replace("-", ".");
 }
 
-function getRangeData(data: KospiData[], days: number) {
-  if (data.length === 0) {
-    return [];
+function getDeviationLineColor(value: number) {
+  if (value <= 105) {
+    return deviationLineColors.cool;
   }
-
-  const latestTime = new Date(data[data.length - 1].date).getTime();
-  const startTime = latestTime - days * 24 * 60 * 60 * 1000;
-
-  return data.filter((item) => new Date(item.date).getTime() >= startTime);
+  if (value < 120) {
+    return deviationLineColors.normal;
+  }
+  if (value < 130) {
+    return deviationLineColors.warning;
+  }
+  return deviationLineColors.hot;
 }
 
-function clampWindow(start: number, end: number, maxIndex: number) {
-  const minWindow = Math.min(5, maxIndex + 1);
-  let nextStart = Math.max(0, Math.min(start, maxIndex));
-  let nextEnd = Math.max(0, Math.min(end, maxIndex));
+function getReferenceLineColor(value: number) {
+  if (value === 105) {
+    return deviationLineColors.cool;
+  }
+  return deviationLineColors.hot;
+}
 
-  if (nextEnd < nextStart) {
-    [nextStart, nextEnd] = [nextEnd, nextStart];
+function getFirstAxisScale(axisMap: unknown) {
+  const axes = Object.values((axisMap ?? {}) as Record<string, { scale?: unknown }>);
+  const scale = axes[0]?.scale;
+  return typeof scale === "function" ? scale : null;
+}
+
+function getOffset(chartProps: Record<string, unknown>) {
+  const offset = chartProps.offset as
+    | { left: number; top: number; width: number; height: number }
+    | undefined;
+
+  return offset ?? { left: 0, top: 0, width: 0, height: 0 };
+}
+
+function getXPosition(
+  item: KospiData,
+  index: number,
+  total: number,
+  scale: ((value: string) => number) | null,
+  offset: { left: number; width: number },
+) {
+  const scaled = scale?.(item.date);
+  if (typeof scaled === "number" && Number.isFinite(scaled)) {
+    return scaled;
   }
 
-  if (nextEnd - nextStart + 1 < minWindow) {
-    const center = Math.round((nextStart + nextEnd) / 2);
-    nextStart = center - Math.floor(minWindow / 2);
-    nextEnd = nextStart + minWindow - 1;
+  if (total <= 1) {
+    return offset.left + offset.width / 2;
   }
 
-  if (nextStart < 0) {
-    nextEnd -= nextStart;
-    nextStart = 0;
+  return offset.left + (index / (total - 1)) * offset.width;
+}
+
+function getYPosition(
+  value: number,
+  scale: ((value: number) => number) | null,
+  offset: { top: number; height: number },
+  domainMin: number,
+  domainMax: number,
+) {
+  const scaled = scale?.(value);
+  if (typeof scaled === "number" && Number.isFinite(scaled)) {
+    return scaled;
   }
 
-  if (nextEnd > maxIndex) {
-    const overflow = nextEnd - maxIndex;
-    nextStart = Math.max(0, nextStart - overflow);
-    nextEnd = maxIndex;
+  const ratio = (domainMax - value) / (domainMax - domainMin);
+  return offset.top + ratio * offset.height;
+}
+
+type SegmentedDeviationLineProps = {
+  data: KospiData[];
+  domainMin: number;
+  domainMax: number;
+  xAxisMap?: unknown;
+  yAxisMap?: unknown;
+  offset?: unknown;
+};
+
+function SegmentedDeviationLine({
+  data,
+  domainMin,
+  domainMax,
+  ...chartProps
+}: SegmentedDeviationLineProps) {
+  if (data.length < 2) {
+    return null;
   }
 
-  return { start: nextStart, end: nextEnd };
+  const offset = getOffset(chartProps);
+  const xScale = getFirstAxisScale(chartProps.xAxisMap) as
+    | ((value: string) => number)
+    | null;
+  const yScale = getFirstAxisScale(chartProps.yAxisMap) as
+    | ((value: number) => number)
+    | null;
+  const thresholds = [105, 120, 130];
+  const segments: Array<{
+    color: string;
+    x1: number;
+    x2: number;
+    y1: number;
+    y2: number;
+  }> = [];
+
+  for (let index = 1; index < data.length; index += 1) {
+    const previous = data[index - 1];
+    const current = data[index];
+    const previousValue = previous.deviation50;
+    const currentValue = current.deviation50;
+    const x1 = getXPosition(previous, index - 1, data.length, xScale, offset);
+    const x2 = getXPosition(current, index, data.length, xScale, offset);
+    const y1 = getYPosition(previousValue, yScale, offset, domainMin, domainMax);
+    const y2 = getYPosition(currentValue, yScale, offset, domainMin, domainMax);
+    const splitPoints = [0, 1];
+
+    if (previousValue !== currentValue) {
+      const min = Math.min(previousValue, currentValue);
+      const max = Math.max(previousValue, currentValue);
+      thresholds.forEach((threshold) => {
+        if (threshold > min && threshold < max) {
+          splitPoints.push((threshold - previousValue) / (currentValue - previousValue));
+        }
+      });
+    }
+
+    splitPoints
+      .sort((a, b) => a - b)
+      .forEach((start, splitIndex, points) => {
+        const end = points[splitIndex + 1];
+        if (end === undefined || end <= start) {
+          return;
+        }
+
+        const midpoint = (start + end) / 2;
+        const midpointValue = previousValue + (currentValue - previousValue) * midpoint;
+
+        segments.push({
+          color: getDeviationLineColor(midpointValue),
+          x1: x1 + (x2 - x1) * start,
+          x2: x1 + (x2 - x1) * end,
+          y1: y1 + (y2 - y1) * start,
+          y2: y1 + (y2 - y1) * end,
+        });
+      });
+  }
+
+  return (
+    <g>
+      {segments.map((segment, index) => (
+        <line
+          key={`${index}-${segment.x1}-${segment.y1}`}
+          x1={segment.x1}
+          x2={segment.x2}
+          y1={segment.y1}
+          y2={segment.y2}
+          stroke={segment.color}
+          strokeLinecap="round"
+          strokeWidth={3}
+        />
+      ))}
+    </g>
+  );
 }
 
 export default function DeviationChart({ data }: Props) {
   const [rangeKey, setRangeKey] = useState<RangeKey>("1Y");
-  const [windowRange, setWindowRange] = useState({ start: 0, end: 0 });
-  const pointerMapRef = useRef(new Map<number, { x: number; y: number }>());
-  const pinchRef = useRef<{
-    distance: number;
-    start: number;
-    end: number;
-  } | null>(null);
-
-  const selectedRange = ranges.find((range) => range.key === rangeKey) ?? ranges[2];
+  const selectedRange =
+    chartRanges.find((range) => range.key === rangeKey) ?? chartRanges[2];
   const rangeData = useMemo(
     () => getRangeData(data, selectedRange.days),
     [data, selectedRange.days],
   );
-  const maxIndex = Math.max(0, rangeData.length - 1);
-
-  useEffect(() => {
-    setWindowRange({ start: 0, end: Math.max(0, rangeData.length - 1) });
-  }, [rangeKey, rangeData.length]);
+  const { interactionHandlers, resetWindow, windowRange } = useChartViewport(
+    rangeData.length,
+    rangeKey,
+  );
 
   const chartData = rangeData.slice(windowRange.start, windowRange.end + 1);
   const values = chartData.map((item) => item.deviation50);
@@ -104,47 +220,26 @@ export default function DeviationChart({ data }: Props) {
   const domainMin = Math.floor(minValue - 2);
   const domainMax = Math.ceil(maxValue + 2);
 
-  const applyZoom = (scale: number) => {
-    if (rangeData.length <= 1) {
-      return;
-    }
-
-    setWindowRange((current) => {
-      const currentSize = current.end - current.start + 1;
-      const nextSize = Math.max(5, Math.min(rangeData.length, Math.round(currentSize * scale)));
-      const center = (current.start + current.end) / 2;
-      const nextStart = Math.round(center - nextSize / 2);
-      const nextEnd = nextStart + nextSize - 1;
-
-      return clampWindow(nextStart, nextEnd, maxIndex);
-    });
-  };
-
-  const resetWindow = () => {
-    setWindowRange({ start: 0, end: maxIndex });
-  };
-
-  const getPointerDistance = () => {
-    const points = Array.from(pointerMapRef.current.values());
-    if (points.length < 2) {
-      return null;
-    }
-
-    const [first, second] = points;
-    return Math.hypot(first.x - second.x, first.y - second.y);
-  };
-
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-panel md:p-5">
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="text-lg font-bold text-gray-950">50일 이격도 추이</h2>
-          <p className="text-sm text-gray-500">95 / 105 / 115 / 125 기준선</p>
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-500">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+              130 과열
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
+              105 과열해소
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-md border border-gray-200 bg-gray-50 p-1">
-            {ranges.map((range) => {
+            {chartRanges.map((range) => {
               const selected = range.key === rangeKey;
               return (
                 <button
@@ -174,56 +269,8 @@ export default function DeviationChart({ data }: Props) {
       </div>
 
       <div
-        className="h-80 w-full touch-none"
-        onDoubleClick={resetWindow}
-        onPointerCancel={(event) => {
-          pointerMapRef.current.delete(event.pointerId);
-          pinchRef.current = null;
-        }}
-        onPointerDown={(event) => {
-          pointerMapRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-          event.currentTarget.setPointerCapture(event.pointerId);
-
-          if (pointerMapRef.current.size === 2) {
-            const distance = getPointerDistance();
-            if (distance) {
-              pinchRef.current = {
-                distance,
-                start: windowRange.start,
-                end: windowRange.end,
-              };
-            }
-          }
-        }}
-        onPointerMove={(event) => {
-          if (!pointerMapRef.current.has(event.pointerId)) {
-            return;
-          }
-
-          pointerMapRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-
-          const pinch = pinchRef.current;
-          const distance = getPointerDistance();
-          if (!pinch || !distance || distance <= 0) {
-            return;
-          }
-
-          const initialSize = pinch.end - pinch.start + 1;
-          const scale = pinch.distance / distance;
-          const nextSize = Math.max(5, Math.min(rangeData.length, Math.round(initialSize * scale)));
-          const center = (pinch.start + pinch.end) / 2;
-          const nextStart = Math.round(center - nextSize / 2);
-          const nextEnd = nextStart + nextSize - 1;
-          setWindowRange(clampWindow(nextStart, nextEnd, maxIndex));
-        }}
-        onPointerUp={(event) => {
-          pointerMapRef.current.delete(event.pointerId);
-          pinchRef.current = null;
-        }}
-        onWheel={(event) => {
-          event.preventDefault();
-          applyZoom(event.deltaY > 0 ? 1.18 : 0.82);
-        }}
+        className="h-80 w-full touch-none cursor-grab active:cursor-grabbing"
+        {...interactionHandlers}
       >
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
@@ -243,17 +290,23 @@ export default function DeviationChart({ data }: Props) {
               tickLine={false}
             />
             <Tooltip
+              contentStyle={{
+                background: "#ffffff",
+                border: "1px solid #e5e7eb",
+                borderRadius: 8,
+                color: "#111827",
+              }}
               formatter={(value: number) => [
                 `${numberFormatter.format(Number(value))}%`,
                 "50일 이격도",
               ]}
               labelFormatter={(label) => `기준일 ${label}`}
             />
-            {[95, 105, 115, 125].map((value) => (
+            {[105, 130].map((value) => (
               <ReferenceLine
                 key={value}
                 y={value}
-                stroke={value >= 115 ? "#f59e0b" : "#94a3b8"}
+                stroke={getReferenceLineColor(value)}
                 strokeDasharray="4 4"
               >
                 <Label
@@ -264,14 +317,29 @@ export default function DeviationChart({ data }: Props) {
                 />
               </ReferenceLine>
             ))}
+            <Customized
+              component={(props: Record<string, unknown>) => (
+                <SegmentedDeviationLine
+                  {...props}
+                  data={chartData}
+                  domainMin={domainMin}
+                  domainMax={domainMax}
+                />
+              )}
+            />
             <Line
-              type="monotone"
               dataKey="deviation50"
               name="50일 이격도"
-              stroke="#2563eb"
-              strokeWidth={2}
+              stroke="transparent"
+              strokeWidth={8}
               dot={false}
-              activeDot={{ r: 4 }}
+              activeDot={{
+                fill: "#ffffff",
+                r: 4,
+                stroke: "#111827",
+                strokeWidth: 2,
+              }}
+              isAnimationActive={false}
             />
           </LineChart>
         </ResponsiveContainer>
