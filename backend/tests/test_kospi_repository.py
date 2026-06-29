@@ -4,7 +4,11 @@ import os
 import tempfile
 import unittest
 
-from app.services.kospi_repository import load_fresh_history, save_history
+from app.services.kospi_repository import (
+    load_fresh_history,
+    load_latest_history,
+    save_history,
+)
 
 
 class KospiRepositoryTest(unittest.TestCase):
@@ -35,6 +39,7 @@ class KospiRepositoryTest(unittest.TestCase):
 
         self.assertEqual(load_fresh_history("2026-06-18"), records)
         self.assertIsNone(load_fresh_history("2026-06-19"))
+        self.assertEqual(load_latest_history(), records)
 
     def test_save_replaces_previous_history(self) -> None:
         save_history(

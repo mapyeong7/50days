@@ -36,9 +36,21 @@ The first real implemented feature is:
 KOSPI 50-day deviation
 ```
 
-It lives inside a broader dashboard shell. Future features such as fear-greed,
-macro indicators, sector flow, alerts, and data logs should be added as peer
-dashboard menus.
+The second real implemented feature is:
+
+```text
+US/Japan dividend continuity list
+```
+
+The third real implemented feature is:
+
+```text
+S&P500/NASDAQ fear-greed oscillator
+```
+
+It lives inside a broader dashboard shell. Future features such as macro
+indicators, sector flow, alerts, and data logs should be added as peer dashboard
+menus.
 
 ## Current Local Preview
 
@@ -59,9 +71,10 @@ http://127.0.0.1:8000/health
 
 ## Stack
 
-- Backend: Python, FastAPI, pykrx, pandas, SQLite, uvicorn
+- Backend: Python, FastAPI, pykrx, yfinance, pandas, SQLite, uvicorn
 - Frontend: React, Vite, TypeScript, Tailwind CSS, Recharts, lucide-react
 - Data source: `pykrx.stock.get_index_ohlcv_by_date`, KOSPI index code `1001`
+- Dividend source: static TSV seed lists plus yfinance price/dividend data
 - Local persistence: SQLite cache plus in-memory process cache
 
 ## Directory Roles
@@ -97,21 +110,33 @@ calls.
 
 ```text
 backend/app/main.py
+backend/app/models/dividend_continuity.py
 backend/app/models/kospi.py
+backend/app/services/dividend_continuity_repository.py
+backend/app/services/dividend_continuity_seed.py
+backend/app/services/dividend_continuity_service.py
 backend/app/services/kospi_service.py
 backend/app/services/kospi_repository.py
+backend/app/data/dividend_continuity_us.tsv
+backend/app/data/dividend_continuity_jp.tsv
 backend/app/utils/market_status.py
+backend/tests/test_dividend_continuity.py
 backend/tests/test_kospi_repository.py
 ```
 
 Roles:
 
 - `main.py`: FastAPI app and current KOSPI API routes.
+- `models/dividend_continuity.py`: dividend continuity API response types.
 - `models/kospi.py`: API response types.
+- `services/dividend_continuity_repository.py`: SQLite persistence for market-level dividend payloads.
+- `services/dividend_continuity_seed.py`: parses US/JP TSV lists and emits validation warnings.
+- `services/dividend_continuity_service.py`: merges seed data with yfinance price/dividend metrics.
 - `services/kospi_service.py`: KOSPI fetch, MA50 calculation, deviation
   calculation, same-day cache orchestration.
 - `services/kospi_repository.py`: SQLite persistence for calculated KOSPI
   history.
+- `app/data/dividend_continuity_*.tsv`: static dividend-growth universes.
 - `utils/market_status.py`: Deviation threshold classification.
 - `tests/`: backend unit tests.
 
@@ -129,8 +154,11 @@ They were future-only placeholders and were not used by the current app.
 ```text
 frontend/src/App.tsx
 frontend/src/config/menu.ts
+frontend/src/api/dividendContinuityApi.ts
 frontend/src/api/kospiApi.ts
+frontend/src/types/dividendContinuity.ts
 frontend/src/types/kospi.ts
+frontend/src/components/DividendContinuityPage.tsx
 frontend/src/components/DashboardOverview.tsx
 frontend/src/components/SummaryCard.tsx
 frontend/src/components/DeviationGuide.tsx
@@ -149,7 +177,10 @@ Roles:
 
 - `App.tsx`: app shell, loading/error state, active menu rendering.
 - `config/menu.ts`: dashboard menu registry and placeholder copy.
+- `api/dividendContinuityApi.ts`: frontend API client for the US/JP dividend endpoint.
 - `api/kospiApi.ts`: frontend API client for backend KOSPI endpoints.
+- `types/dividendContinuity.ts`: dividend continuity API types.
+- `DividendContinuityPage.tsx`: US/Japan tabs, filters, summary cards, and sortable table.
 - `DashboardOverview.tsx`: main dashboard home screen.
 - `SummaryCard.tsx`: KOSPI deviation summary.
 - `DeviationGuide.tsx`: current deviation position/range guide.
@@ -176,6 +207,7 @@ Current menu keys:
 ```text
 dashboard
 kospi
+dividendContinuity
 fearGreed
 macro
 sectors
@@ -183,8 +215,8 @@ alerts
 dataLogs
 ```
 
-Only `dashboard` and `kospi` are real screens right now. The others are
-placeholders.
+`dashboard`, `kospi`, `dividendContinuity`, and `fearGreed` are real screens
+right now. The others are placeholders.
 
 ## Adding A New Feature
 
@@ -240,6 +272,7 @@ Current endpoints:
 GET /health
 GET /api/kospi/latest
 GET /api/kospi/history
+GET /api/dividend-continuity?market=US|JP
 ```
 
 Response shape:
@@ -276,12 +309,14 @@ Default SQLite location:
 
 ```text
 backend/data/kospi.sqlite3
+backend/data/dividend_continuity.sqlite3
 ```
 
 Optional override:
 
 ```env
 KOSPI_DB_PATH=/absolute/path/to/kospi.sqlite3
+DIVIDEND_CONTINUITY_DB_PATH=/absolute/path/to/dividend_continuity.sqlite3
 ```
 
 `pykrx==1.2.8` can require authenticated KRX access. If data fetching fails,
@@ -291,6 +326,7 @@ create `backend/.env`:
 KRX_ID=
 KRX_PW=
 KOSPI_DB_PATH=
+DIVIDEND_CONTINUITY_DB_PATH=
 ```
 
 Do not commit `backend/.env`. It is ignored by `.gitignore`.
@@ -337,7 +373,7 @@ Last verification before this handoff:
 
 ```text
 frontend npm run build: passed
-backend unittest: 2 tests passed
+backend unittest: 7 tests passed
 ```
 
 Vite may warn that the JS chunk is larger than 500 kB. This is currently a
@@ -347,6 +383,8 @@ warning only, not a build failure.
 
 - App opens to the `시장 대시보드` home.
 - KOSPI 50-day deviation is available as a dashboard menu.
+- Dividend continuity is available as a dashboard menu with US/Japan tabs,
+  tier/sector/status filters, yield filters, and a sortable table.
 - Light theme is the current visual direction.
 - Header has a refresh icon button only; the unused Telegram icon was removed.
 - KOSPI feature includes:

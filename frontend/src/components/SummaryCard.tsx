@@ -22,25 +22,25 @@ export default function SummaryCard({ latest, previous }: Props) {
   const CloseTrendIcon = closeChange !== null && closeChange < 0 ? ArrowDown : ArrowUp;
 
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-5 shadow-panel">
+    <section className="rounded-lg border border-gray-200 bg-white p-4 shadow-panel md:p-5">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-700">
+        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
           updated
         </span>
-        <span className="text-sm font-medium text-gray-500">
+        <span className="text-xs font-medium text-gray-500 sm:text-sm">
           {latest.date} 15:40 기준
         </span>
       </div>
 
-      <div className="mt-6">
-        <p className="text-7xl font-black leading-none tracking-normal text-gray-950 sm:text-8xl">
+      <div className="mt-5">
+        <p className="text-4xl font-semibold leading-none tracking-normal text-gray-950 sm:text-5xl">
           {formatDeviation(latest.deviation50)}
-          <span className="ml-2 text-4xl font-black text-gray-500 sm:text-5xl">%</span>
+          <span className="ml-1.5 text-2xl font-semibold text-gray-500 sm:text-3xl">%</span>
         </p>
-        <p className={`mt-4 text-2xl font-black ${band.textClassName}`}>
+        <p className={`mt-3 text-lg font-semibold sm:text-xl ${band.textClassName}`}>
           {band.summaryLabel}
         </p>
-        <p className="mt-3 text-base font-medium text-gray-500">
+        <p className="mt-2 text-sm font-medium text-gray-500">
           직전 대비{" "}
           <span className={deviationChange === null ? "" : getTrendClass(deviationChange)}>
             {deviationChange === null ? "-" : `${formatSigned(deviationChange)}p`}
@@ -48,16 +48,16 @@ export default function SummaryCard({ latest, previous }: Props) {
         </p>
       </div>
 
-      <div className="mt-8 divide-y divide-dashed divide-gray-200">
-        <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-4 py-4">
-          <p className="text-base font-medium text-gray-500">코스피</p>
+      <div className="mt-6 divide-y divide-dashed divide-gray-200">
+        <div className="grid grid-cols-[7.25rem_minmax(0,1fr)] items-center gap-3 py-3">
+          <p className="text-sm font-medium text-gray-500">코스피</p>
           <div className="min-w-0 text-right sm:text-left">
-            <span className="block text-3xl font-black text-gray-950 min-[520px]:inline">
+            <span className="block text-2xl font-semibold text-gray-950 min-[520px]:inline">
               {formatNumber(latest.close)}
             </span>
             {closeChange !== null && closeChangeRate !== null ? (
               <span
-                className={`mt-1 inline-flex items-center justify-end gap-1 text-base font-black min-[520px]:ml-3 min-[520px]:mt-0 ${getTrendClass(
+                className={`mt-1 inline-flex items-center justify-end gap-1 text-sm font-semibold min-[520px]:ml-3 min-[520px]:mt-0 ${getTrendClass(
                   closeChange,
                 )}`}
               >
@@ -68,22 +68,22 @@ export default function SummaryCard({ latest, previous }: Props) {
           </div>
         </div>
 
-        <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-4 py-4">
-          <p className="text-base font-medium text-gray-500">50일 이동평균</p>
-          <p className="text-right text-3xl font-black text-gray-950 sm:text-left">
+        <div className="grid grid-cols-[7.25rem_minmax(0,1fr)] items-center gap-3 py-3">
+          <p className="text-sm font-medium text-gray-500">50일 이동평균</p>
+          <p className="text-right text-2xl font-semibold text-gray-950 sm:text-left">
             {formatNumber(latest.ma50)}
           </p>
         </div>
 
-        <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-4 py-4">
-          <p className="text-base font-medium text-gray-500">공식</p>
-          <p className="text-right text-lg font-black text-gray-500 sm:text-left">
+        <div className="grid grid-cols-[7.25rem_minmax(0,1fr)] items-center gap-3 py-3">
+          <p className="text-sm font-medium text-gray-500">공식</p>
+          <p className="text-right text-sm font-semibold text-gray-500 sm:text-left">
             현재가 ÷ 50일선 × 100
           </p>
         </div>
       </div>
 
-      <p className="pt-2 text-base font-medium text-gray-500">
+      <p className="pt-2 text-sm font-medium text-gray-500">
         장 마감 종가 기준 확정값입니다.
       </p>
     </section>

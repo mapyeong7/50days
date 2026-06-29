@@ -3,3 +3,4 @@ uvicorn[standard]
 pykrx==1.2.8
 pandas
 python-dotenv
+yfinance

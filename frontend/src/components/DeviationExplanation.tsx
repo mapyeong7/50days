@@ -40,7 +40,7 @@ export default function DeviationExplanation() {
         {explanationRows.map((row) => (
           <div className="grid grid-cols-[5.75rem_minmax(0,1fr)] items-start gap-3" key={row.badge}>
             <span
-              className={`inline-flex h-8 items-center justify-center rounded-md px-2 text-xs font-black ${row.className}`}
+              className={`inline-flex h-8 items-center justify-center rounded-md px-2 text-xs font-semibold ${row.className}`}
             >
               {row.badge}
             </span>

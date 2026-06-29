@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta
+import io
 import os
 from pathlib import Path
 from threading import Lock
@@ -8,9 +10,13 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
-from app.services.kospi_repository import load_fresh_history, save_history
+from app.services.kospi_repository import (
+    load_fresh_history,
+    load_latest_history,
+    save_history,
+)
 from app.utils.market_status import get_market_status
 
 
@@ -41,7 +47,15 @@ def get_kospi_history(force_refresh: bool = False) -> list[dict[str, Any]]:
             _set_memory_cache(today, stored)
             return _copy_records(stored)
 
-    raw = _fetch_raw_kospi()
+    try:
+        raw = _fetch_raw_kospi()
+    except KospiDataError:
+        stale = load_latest_history()
+        if stale is not None:
+            _set_memory_cache(today, stale)
+            return _copy_records(stale)
+        raise
+
     data = _build_history(raw)
     save_history(today, data)
 
@@ -65,9 +79,8 @@ def _fetch_raw_kospi() -> pd.DataFrame:
     now = _today_kst()
     end_date = now.strftime("%Y%m%d")
     start_date = (now - timedelta(days=LOOKBACK_DAYS)).strftime("%Y%m%d")
-    stock = _load_pykrx_stock()
-
     try:
+        stock = _load_pykrx_stock()
         df = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_INDEX_CODE)
     except Exception as exc:  # pykrx can raise network, auth, and parsing errors.
         raise KospiDataError(_pykrx_error_message()) from exc
@@ -83,13 +96,16 @@ def _load_pykrx_stock():
     cache_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("MPLCONFIGDIR", str(cache_dir))
 
-    from pykrx import stock
+    with redirect_stdout(io.StringIO()):
+        from pykrx import stock
 
     return stock
 
 
 def _load_backend_env() -> None:
-    load_dotenv(BACKEND_DIR / ".env", override=True)
+    for key, value in dotenv_values(BACKEND_DIR / ".env").items():
+        if value is not None and value.strip():
+            os.environ[key] = value
 
 
 def _remove_placeholder_krx_credentials() -> None:

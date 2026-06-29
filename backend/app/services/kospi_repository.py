@@ -29,6 +29,24 @@ def load_fresh_history(refreshed_for_date: str) -> list[dict[str, Any]] | None:
         return _load_history(conn)
 
 
+def load_latest_history() -> list[dict[str, Any]] | None:
+    with _connect() as conn:
+        _ensure_schema(conn)
+        refresh = conn.execute(
+            """
+            SELECT row_count
+            FROM kospi_refresh
+            WHERE id = 1
+            """
+        ).fetchone()
+
+        if refresh is None or refresh["row_count"] <= 0:
+            return None
+
+        history = _load_history(conn)
+        return history or None
+
+
 def save_history(refreshed_for_date: str, records: list[dict[str, Any]]) -> None:
     with _connect() as conn:
         _ensure_schema(conn)

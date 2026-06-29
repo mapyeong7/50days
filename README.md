@@ -1,7 +1,7 @@
 # Market Dashboard
 
 시장 지표를 하나의 대표 대시보드에서 확인하는 투자 참고용 웹앱입니다.
-현재 구현된 첫 번째 기능은 KOSPI 50일 이격도 메뉴입니다.
+현재 구현된 주요 기능은 KOSPI 50일 이격도, 배당 지속기업, 공포탐욕 메뉴입니다.
 
 ## 현재 기능
 
@@ -10,10 +10,12 @@
 - KOSPI와 50일 이동평균 차트
 - 50일 이격도 구간별 색상 차트
 - 최근 기록과 이격도 해석 카드
+- 미국·일본 배당 지속기업 리스트
+- 배당 지속기업 현재가, 최근 12개월 배당수익률, 예상 배당수익률
+- S&P500/NASDAQ 공포탐욕 점수와 오실레이터
 
 ## 예정 메뉴
 
-- 공포탐욕 지표
 - 환율·금리 등 매크로 지표
 - 업종 흐름
 - 조건 알림
@@ -29,8 +31,8 @@
 ## 기술 스택
 
 - Frontend: React, Vite, TypeScript, Tailwind CSS, Recharts
-- Backend: Python, FastAPI, pykrx `1.2.8`, pandas, uvicorn
-- Data: `pykrx.stock.get_index_ohlcv_by_date`, KOSPI index code `1001`, SQLite cache
+- Backend: Python, FastAPI, pykrx `1.2.8`, yfinance, pandas, uvicorn
+- Data: `pykrx.stock.get_index_ohlcv_by_date`, KOSPI index code `1001`, yfinance, SQLite cache
 
 ## 백엔드 실행
 
@@ -89,6 +91,8 @@ SQLite 저장 위치는 기본적으로 `backend/data/kospi.sqlite3`입니다. �
 
 ```text
 KOSPI_DB_PATH=/absolute/path/to/kospi.sqlite3
+DIVIDEND_CONTINUITY_DB_PATH=/absolute/path/to/dividend_continuity.sqlite3
+FEAR_GREED_DB_PATH=/absolute/path/to/fear_greed.sqlite3
 ```
 
 ## API
@@ -133,6 +137,73 @@ KOSPI 50일 이격도 히스토리를 반환합니다.
 ]
 ```
 
+### `GET /api/dividend-continuity?market=US|JP`
+
+미국 또는 일본 배당 지속기업 리스트와 현재 가격 기준 배당수익률을 반환합니다.
+`force=true`를 함께 보내면 같은 날짜 캐시가 있어도 다시 수집을 시도합니다.
+
+```json
+{
+  "market": "US",
+  "updatedAt": "2026-06-19T00:00:00+00:00",
+  "summary": {
+    "market": "US",
+    "itemCount": 111,
+    "normalCount": 80,
+    "issueCount": 31,
+    "averageRecentYieldPct": 2.74,
+    "averageForwardYieldPct": 2.81,
+    "maxDividendGrowthYears": 72,
+    "updatedAt": "2026-06-19T00:00:00+00:00"
+  },
+  "errors": [],
+  "items": [
+    {
+      "market": "US",
+      "ticker": "AAPL",
+      "sourceTicker": "AAPL",
+      "companyName": "Apple",
+      "tier": "CONTENDER",
+      "price": 200.0,
+      "currency": "USD",
+      "annualDividendTtm": 2.0,
+      "recentYieldPct": 1.0,
+      "forwardAnnualDividend": 2.4,
+      "forwardYieldPct": 1.2,
+      "dataStatus": "정상"
+    }
+  ]
+}
+```
+
+### `GET /api/fear-greed`
+
+S&P500/NASDAQ 기반 커스텀 공포탐욕 점수와 오실레이터 히스토리를 반환합니다.
+`force=true`를 함께 보내면 같은 날짜 캐시가 있어도 다시 수집을 시도합니다.
+
+```json
+{
+  "updatedAt": "2026-06-19T00:00:00+00:00",
+  "refreshedForDate": "2026-06-19",
+  "latest": {
+    "date": "2026-06-18",
+    "spxPrice": 5900.25,
+    "ndxPrice": 19200.5,
+    "spxScore": 64.2,
+    "ndxScore": 67.8,
+    "spxOscillator": 1.25,
+    "ndxOscillator": 1.48,
+    "vix": 14.2,
+    "riskAppetite": 0.84,
+    "bondSpread": 0.38,
+    "spxLabel": "탐욕",
+    "ndxLabel": "탐욕"
+  },
+  "series": [],
+  "errors": []
+}
+```
+
 ## 상태 기준
 
 | 50일 이격도 | 상태 | 해석 |
@@ -145,3 +216,4 @@ KOSPI 50일 이격도 히스토리를 반환합니다.
 ## 주의사항
 
 이 웹앱은 투자 판단을 돕기 위한 참고 도구입니다. 매수·매도 추천이 아니며, 투자 결정은 사용자의 책임입니다.
+배당 지속기업 메뉴의 v1 시세·배당 데이터는 무료 yfinance 기반이며, 실시간 시세나 보장된 애널리스트 컨센서스 데이터가 아닙니다.
